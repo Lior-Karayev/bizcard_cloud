@@ -40,9 +40,37 @@ class _CardsListScreenState extends State<CardsListScreen> {
       // TODO 12: delete the document of this card from CardsDb.cards,
       //          wait for Firestore, then: if (!mounted) return;
       //          and the message 'נמחק'
-      await CardsDb.cards.doc(card.id).delete();
+      final ref = CardsDb.cards.doc(card.id);
+      // Bonus (undo): keep a copy of the whole document, createdAt included
+      final before = await ref.get();
+      final backup = before.data() ?? card.toMap();
+      await ref.delete();
       if (!mounted) return;
-      _showMessage('נמחק');
+      // Bonus (undo): the message 'נמחק' with a button that brings it back
+      ScaffoldMessenger.of(context).clearSnackBars();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('נמחק'),
+          action: SnackBarAction(
+            label: 'ביטול',
+            onPressed: () => _undoDelete(card.id, backup),
+          ),
+        ),
+      );
+    } on FirebaseException catch (e) {
+      if (!mounted) return;
+      _showMessage('Firestore: ${e.code}');
+    }
+  }
+
+  // Bonus (undo): writes the same document back, under the SAME id.
+  // set (not add): add would choose a new id. set writes to doc(id),
+  // and creates it again, because it no longer exists (update would fail).
+  Future<void> _undoDelete(String id, Map<String, dynamic> backup) async {
+    try {
+      await CardsDb.cards.doc(id).set(backup);
+      if (!mounted) return;
+      _showMessage('הכרטיס הוחזר');
     } on FirebaseException catch (e) {
       if (!mounted) return;
       _showMessage('Firestore: ${e.code}');
@@ -94,6 +122,12 @@ class _CardsListScreenState extends State<CardsListScreen> {
                 ];
                 // TODO 6: how many cards? for example: '3 כרטיסים בענן'
                 final countText = '${cards.length} כרטיסים בענן';
+                // Bonus (empty list): a message instead of the counter and list
+                if (cards.isEmpty) {
+                  return const Center(
+                    child: Text('אין עדיין כרטיסים. צרו את הראשון!'),
+                  );
+                }
                 return Column(
                   children: [
                     Text(countText),
